@@ -138,16 +138,23 @@
     };
   }
 
+  // The widget is only "complete" — and therefore allowed to advance past the
+  // JotForm Next button — when a doctor name is present AND the phone number is
+  // filled out completely (all 10 digits).
+  function isComplete() {
+    return getName().length > 0 && getPhoneRaw().length === 10;
+  }
+
   function syncValue() {
-    var payload = buildPayload();
-    // Only send if we have at least a name
-    if (payload.displayName) {
-      try {
-        if (window.JFCustomWidget && typeof JFCustomWidget.sendSubmit === 'function') {
-          JFCustomWidget.sendSubmit({ value: JSON.stringify(payload), valid: true });
-        }
-      } catch (e) { /* non-fatal */ }
-    }
+    try {
+      if (window.JFCustomWidget && typeof JFCustomWidget.sendSubmit === 'function') {
+        // Report the real validity on every keystroke so JotForm keeps the Next
+        // button gated until both fields are filled out completely. Sending a
+        // hardcoded valid:true here previously let users advance with a blank or
+        // partial phone number.
+        JFCustomWidget.sendSubmit({ value: JSON.stringify(buildPayload()), valid: isComplete() });
+      }
+    } catch (e) { /* non-fatal */ }
   }
 
   function validate() {
@@ -172,6 +179,11 @@
       try {
         JFCustomWidget.subscribe(evt, function (data) {
           console.log('[mm-doctor v3] event:', evt);
+          if (evt === 'ready') {
+            // Report initial state (empty → invalid) so Next is blocked until
+            // the doctor name and full phone number are entered.
+            syncValue();
+          }
           if (evt === 'submit') {
             var isValid = validate();
             var payload = buildPayload();
@@ -195,6 +207,8 @@
               }
               if (saved.phone) phoneInput.value = saved.phone;
             } catch (e) { /* not valid JSON */ }
+            // Re-report validity based on the restored values.
+            syncValue();
           }
         });
       } catch (e) {
