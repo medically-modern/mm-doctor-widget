@@ -146,15 +146,20 @@
   }
 
   function syncValue() {
+    var complete = isComplete();
     try {
       if (window.JFCustomWidget && typeof JFCustomWidget.sendSubmit === 'function') {
         // Report the real validity on every keystroke so JotForm keeps the Next
         // button gated until both fields are filled out completely. Sending a
         // hardcoded valid:true here previously let users advance with a blank or
         // partial phone number.
-        JFCustomWidget.sendSubmit({ value: JSON.stringify(buildPayload()), valid: isComplete() });
+        JFCustomWidget.sendSubmit({ value: JSON.stringify(buildPayload()), valid: complete });
       }
     } catch (e) { /* non-fatal */ }
+    // Also broadcast completeness to the embedding form so it can gate its own
+    // "Next" button. The form embeds this widget as a cross-origin iframe and
+    // can't read these fields directly, so postMessage is the only signal.
+    try { if (window.parent) window.parent.postMessage({ mmDoctor: { complete: complete } }, '*'); } catch (e) { /* non-fatal */ }
   }
 
   function validate() {
